@@ -4,7 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const BASE = 'https://github.com/geben147-create/Insta/blob/main/';
   const PAGES = 'https://geben147-create.github.io/Insta/';
-  const STORE_KEY = 'country-prompt-desk-20261125-v1';
+  const STORE_KEY = 'country-prompt-desk-20261130-v2';
+  const OLD_STORE_KEY = 'country-prompt-desk-20261125-v1';
   const PANELS = ['workflow', 'originals', 'session', 'references', 'sources', 'coverage', 'report'];
   const STEPS = [
     { id: '0', file: '00-source-check.md', title: '원본·자막 확인', note: '실제로 확보한 자료와 미확보 자료를 구분합니다.' },
@@ -99,7 +100,7 @@
   function configuration() {
     const target = $('country').value === 'custom' ? $('custom-country').value.trim() : $('country').value;
     return {
-      TARGET_COUNTRY: target || '[국가를 입력하세요]',
+      TARGET_COUNTRY: target || '뿅뿅',
       OUTPUT_LANGUAGE: $('language').value,
       AUDIENCE: $('audience').value.trim() || '40~80대 시청자',
       TOPIC: $('topic').value.trim() || 'STEP 1에서 실제 확보 자료로 선정',
@@ -121,16 +122,25 @@
   }
   function renderTemplate(template, config = configuration()) {
     const values = tokens(config);
-    return template.replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => Object.hasOwn(values, key) ? values[key] : match);
+    return template.replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => {
+      if (key === 'TARGET_COUNTRY') return `💀💀 ${config.valid ? config.TARGET_COUNTRY : '지정 국가'} 💀💀`;
+      return Object.hasOwn(values, key) ? values[key] : match;
+    });
   }
   function addendumText(file) { return renderTemplate(state.addenda[file] || ''); }
-  function commonText() { return `${renderTemplate(state.templates['common.md'])}\n\n${addendumText('common.md')}`; }
+  function countryHeader(config = configuration()) {
+    return `💀💀 대상 국가(TARGET_COUNTRY) = ${config.valid ? config.TARGET_COUNTRY : '뿅뿅'} 💀💀\n💀💀 맨 위 대상 국가를 한 번만 지정한다. 미지정(뿅뿅)이면 사용자에게 국가를 확인한 후 시작한다. 아래의 모든 지정 국가·해외 평가·호평·자긍심·비교·훅·대본·제목은 이 설정을 따른다. 작성 언어는 별도 설정이며 기본 한국어다. 보관된 실제 원문·인용·통계·지명은 치환하지 않는다. 💀💀`;
+  }
+  function commonText() {
+    const template = state.templates['common.md'].replace(/^TARGET_COUNTRY=\{\{TARGET_COUNTRY\}\}\s*$/m, '');
+    return `${countryHeader()}\n\n${renderTemplate(template)}\n\n${addendumText('common.md')}`;
+  }
   function stepText(step, withCommon = true) {
     return `${withCommon ? commonText() + '\n\n---\n\n' : ''}${renderTemplate(state.templates[step.file])}\n\n${addendumText(step.file)}`;
   }
   function allText() { return [commonText(), ...STEPS.map((step) => stepText(step, false))].join('\n\n---\n\n'); }
   function validConfig() {
-    if (configuration().valid) return true;
+    if ($('country').value !== 'custom' || configuration().valid) return true;
     $('custom-country').focus(); toast('대상 국가를 입력해 주세요.'); return false;
   }
   function copyRunnable(text, label) {
@@ -144,9 +154,15 @@
   }
   function restoreSettings() {
     let values;
-    try { values = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return; }
+    let migrated = false;
+    try {
+      const current = localStorage.getItem(STORE_KEY);
+      migrated = !current;
+      values = JSON.parse(current || localStorage.getItem(OLD_STORE_KEY) || 'null');
+    } catch { return; }
     if (!values || typeof values !== 'object') return;
     ['country', 'custom-country', 'language', 'duration', 'audience', 'topic'].forEach((id) => {
+      if (migrated && (id === 'country' || id === 'custom-country')) return;
       const node = $(id); const value = values[id];
       if (typeof value !== 'string') return;
       if (node.tagName === 'SELECT' && !Array.from(node.options).some((option) => option.value === value)) return;
@@ -156,10 +172,10 @@
   function updateSettings() {
     $('custom-country-label').hidden = $('country').value !== 'custom';
     const config = configuration();
-    $('current-country').textContent = `${config.TARGET_COUNTRY} · ${config.OUTPUT_LANGUAGE}`;
+    $('current-country').textContent = `💀💀 ${config.TARGET_COUNTRY} 💀💀 · ${config.OUTPUT_LANGUAGE}`;
     $('configuration-preview').textContent = config.valid
-      ? `${config.TARGET_COUNTRY}의 강점을 ${config.OUTPUT_LANGUAGE}로 설명하는 ${config.DURATION} 프롬프트입니다.`
-      : '대상 국가를 입력하면 실행 프롬프트에 적용됩니다.';
+      ? `💀💀 ${config.TARGET_COUNTRY}의 강점을 ${config.OUTPUT_LANGUAGE}로 설명하는 ${config.DURATION} 프롬프트입니다. 💀💀`
+      : '💀💀 대상 국가 = 뿅뿅 · 지금 선택하거나 복사한 프롬프트 맨 위에서 한 번만 지정하세요. 💀💀';
     if (!state.ready) return;
     STEPS.forEach((step) => {
       $(`prompt-${step.id}`).textContent = renderTemplate(state.templates[step.file]);
@@ -176,7 +192,7 @@
     card.setAttribute('aria-labelledby', heading.id);
     const tools = append(el('div', undefined, 'step-copy-row'),
       badge('2026.11.26 추가', 'lime'),
-      button('연두색 보완만 복사', () => copyRunnable(addendumText(file), '연구 보완')),
+      button('연두색 보완만 복사', () => copyRunnable(`${countryHeader()}\n\n${addendumText(file)}`, '연구 보완')),
       button('20편 비교표 보기', () => setPanel('report')));
     const pre = el('pre', '', 'prompt-body'); pre.id = `supplement-${id}`; pre.tabIndex = 0;
     append(card, heading, el('p', '기존 지시 뒤에 붙는 보완입니다. 이 단계 복사·전체 복사·파일 저장에도 함께 포함됩니다.', 'small-note'), tools, pre);
@@ -203,9 +219,10 @@
   }
   function renderSubstitutions() {
     const config = configuration();
+    const target = config.valid ? config.TARGET_COUNTRY : '지정 국가';
     const mappings = [
-      ['첫 30초 일본 호평', `첫 30초 ${config.TARGET_COUNTRY} 호평`],
-      ['한국의 자긍심', `${config.TARGET_COUNTRY}의 자긍심`],
+      ['첫 30초 일본 호평', `💀💀 첫 30초 ${target} 호평 💀💀`],
+      ['한국의 자긍심', `💀💀 ${target}의 자긍심 💀💀`],
       ['한국어 자막', `${config.OUTPUT_LANGUAGE} 자막`],
       ['한글 읽기', `${config.OUTPUT_LANGUAGE} 숫자 읽기`],
       ['한국어 5~18어절·종결어미', config.OUTPUT_LANGUAGE === '한국어' ? '원래 한국어 규칙 적용' : `${config.OUTPUT_LANGUAGE} 구어체 규칙 적용 · 한국어 어절/어미 규칙 제외`],
